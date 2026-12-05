@@ -54,10 +54,14 @@ struct ToolParameters: Sendable {
     var trimEnd: Double?
     /// Texte saisi par l'utilisateur (mot de passe, filigrane…).
     var text: String?
-    /// Zone à conserver, en fractions de la page affichée (origine en haut à gauche).
-    var cropRect: CGRect?
+    /// Quatre coins à conserver (voir `PDFCrop`).
+    var cropQuad: [CGPoint]?
     /// Seule page à rogner ; `nil` = toutes.
     var cropPage: Int?
+    /// Rotation ajoutée avant le rognage, en degrés.
+    var cropRotation = 0
+    /// Détecter le document sur chaque page.
+    var cropAuto = false
 }
 
 /// Contexte passé à un outil pendant son exécution.

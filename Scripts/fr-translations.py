@@ -239,7 +239,8 @@ FR = {
 "TSV → CSV": "TSV → CSV", "unlocked": "déverrouillé", "Unlocked copy, with the right password": "Copie déverrouillée, avec le bon mot de passe",
 "Upside-down mirror": "Miroir haut-bas", "Watermark": "Filigrane", "watermarked": "filigrane", "Wrong password.": "Mot de passe incorrect.",
 "XML → JSON": "XML → JSON", "Your text in the bottom-right corner": "Votre texte dans le coin inférieur droit",
-"All pages": "Toutes les pages", "Crop": "Rogner", "Crop PDF": "Rogner le PDF", "Crop “%@”": "Rogner « %@ »", "cropped": "rogné", "Drag to draw the area to keep.": "Tracez la zone à conserver.", "Keep only the selected area": "Conserver uniquement la zone choisie", "Next page": "Page suivante", "No area selected.": "Aucune zone sélectionnée.", "Previous page": "Page précédente",
+"All pages": "Toutes les pages", "Crop PDF": "Rogner le PDF", "Crop “%@”": "Rogner « %@ »", "cropped": "rogné", "Next page": "Page suivante", "No area selected.": "Aucune zone sélectionnée.", "Previous page": "Page précédente",
+"Auto detect": "Détection auto", "Rotate left": "Tourner à gauche", "Rotate right": "Tourner à droite", "Rotate, straighten, keep only the document": "Tourner, redresser, garder uniquement le document", "No document detected. Drag the corners.": "Aucun document détecté. Glissez les coins.", "Slanted area: the page will be straightened and become an image.": "Zone en biais : la page sera redressée et deviendra une image.", "Drag the corners or edges around the area to keep.": "Glissez les coins ou les bords autour de la zone à conserver.",
 }
 
 # Motifs répétitifs.
