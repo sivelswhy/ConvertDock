@@ -82,7 +82,7 @@ struct QuickPanelView: View {
     // MARK: Sélection d'action
 
     private var picker: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             header
             GlassSearchField(text: $model.query, height: 42, focus: $searchFocused)
             if model.categories.count > 1 {
@@ -93,8 +93,8 @@ struct QuickPanelView: View {
             }
             list
         }
-        .padding(.top, 18)
-        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.horizontal, 16)
         .onAppear { searchFocused = true }
         .onChange(of: model.query) { model.ensureSelection() }
         .onChange(of: model.category) { model.ensureSelection() }
@@ -113,7 +113,7 @@ struct QuickPanelView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.urls.selectionTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(model.urls.count == 1
@@ -125,8 +125,8 @@ struct QuickPanelView: View {
             Spacer()
             Button { model.onClose() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .frame(width: 26, height: 26)
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
@@ -147,13 +147,12 @@ struct QuickPanelView: View {
                         .padding(.top, 60)
                     }
                     ForEach(model.sections, id: \.0) { category, tools in
-                        Text(category.displayName.uppercased())
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .tracking(0.6)
+                        Text(category.displayName)
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.top, 10)
-                            .padding(.bottom, 2)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 12)
+                            .padding(.bottom, 4)
                         ForEach(tools) { tool in
                             QuickToolRow(tool: tool, selected: tool.id == model.selectedID)
                                 .id(tool.id)
@@ -185,9 +184,9 @@ private struct QuickToolRow: View {
             ToolIcon(tool: tool, size: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text(tool.displayTitle)
-                    .font(.system(size: 13.5, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                 Text(tool.displaySubtitle)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -198,18 +197,18 @@ private struct QuickToolRow: View {
             }
             if selected {
                 Image(systemName: "return")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .background {
             if selected {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(tool.category.tint.opacity(0.18))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tool.category.tint.opacity(0.35), lineWidth: 1))
+                    .fill(Color.accentColor.opacity(0.16))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.accentColor.opacity(0.24)))
             }
         }
         .contentShape(.rect)
@@ -238,7 +237,7 @@ private struct JobResultView: View {
                     .font(.system(size: 24))
                     .foregroundStyle(.green)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(job.tool.displayTitle).font(.system(size: 15, weight: .semibold))
+                    Text(job.tool.displayTitle).font(.system(size: 15, weight: .medium))
                     Text(subtitle)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
@@ -249,7 +248,7 @@ private struct JobResultView: View {
                 Spacer()
                 Button { model.onClose() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 12, weight: .medium))
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(.plain)
@@ -267,7 +266,7 @@ private struct JobResultView: View {
             Spacer()
             status
             Text(title)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 20, weight: .medium))
                 .multilineTextAlignment(.center)
             Text(subtitle)
                 .font(.system(size: 13))
@@ -285,7 +284,7 @@ private struct JobResultView: View {
         switch job.state {
         case .configuring, .running:
             ZStack {
-                ProgressRing(progress: job.progress, lineWidth: 6, tint: job.tool.category.tint, indeterminate: job.progress == 0)
+                ProgressRing(progress: job.progress, lineWidth: 6, indeterminate: job.progress == 0)
                 ToolIcon(tool: job.tool, size: 64)
             }
             .frame(width: 120, height: 120)

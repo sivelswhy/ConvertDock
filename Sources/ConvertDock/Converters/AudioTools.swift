@@ -122,7 +122,7 @@ enum AudioTools {
     static func rewrite(_ url: URL, to out: URL, mono: Bool, normalize: Bool, progress: @Sendable (Double) -> Void) throws {
         let input = try AVAudioFile(forReading: url)
         let format = input.processingFormat
-        let capacity: AVAudioFrameCount = 32_768
+        let capacity: AVAudioFrameCount = 262_144  // gros blocs : moins d'allers-retours avec l'encodeur
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity),
               let outFormat = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: mono ? 1 : format.channelCount),
               let mixed = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: capacity) else { throw ToolError.failed(L("Not enough memory.")) }
@@ -189,7 +189,7 @@ enum AudioTools {
         }
         do {
             let output = try AVAudioFile(forWriting: out, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-            let capacity: AVAudioFrameCount = 32_768
+            let capacity: AVAudioFrameCount = 262_144  // gros blocs : moins d'allers-retours avec l'encodeur
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
                 throw ToolError.failed(L("Not enough memory."))
             }

@@ -48,12 +48,21 @@ enum OutputLocation: String, CaseIterable, Identifiable {
         func make(_ name: String) -> URL {
             ext.isEmpty ? folder.appendingPathComponent(name) : folder.appendingPathComponent(name).appendingPathExtension(ext)
         }
+        // Fichiers traités en parallèle : un nom donné à une tâche est réservé, une autre ne peut pas le reprendre
+        // avant que le fichier existe (sinon « photo.png » et « photo.jpg » → le même « photo.webp »).
+        reservedLock.lock()
+        defer { reservedLock.unlock() }
         var candidate = make(stem)
         var index = 2
-        while fm.fileExists(atPath: candidate.path) {
+        while fm.fileExists(atPath: candidate.path) || reserved.contains(candidate.path) {
             candidate = make("\(stem) \(index)")
             index += 1
         }
+        reserved.insert(candidate.path)
+        if reserved.count > 10_000 { reserved.removeAll() }
         return candidate
     }
+
+    nonisolated(unsafe) private static var reserved = Set<String>()
+    private static let reservedLock = NSLock()
 }

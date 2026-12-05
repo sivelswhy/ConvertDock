@@ -87,27 +87,40 @@ final class AppModel {
             let groups: [[URL]] = tool.combinesInputs ? [urls] : urls.map { [$0] }
             var outputs: [URL] = []
             do {
-                for (index, group) in groups.enumerated() {
-                    var parameters = ToolParameters()
-                    if let configure = tool.configure {
-                        job.state = .configuring
-                        guard let chosen = await configure(group[0]) else {
-                            job.state = .cancelled
-                            return
+                // Empêche macOS de ralentir l'app (App Nap) pendant un long traitement en arrière-plan.
+                let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: tool.title)
+                defer { ProcessInfo.processInfo.endActivity(activity) }
+                if tool.configure == nil && groups.count > 1 {
+                    outputs = try await runInParallel(tool, groups: groups, job: job)
+                } else {
+                    for (index, group) in groups.enumerated() {
+                        var parameters = ToolParameters()
+                        if let configure = tool.configure {
+                            job.state = .configuring
+                            guard let chosen = await configure(group[0]) else {
+                                job.state = .cancelled
+                                return
+                            }
+                            parameters = chosen
                         }
-                        parameters = chosen
+                        job.state = .running
+                        let total = Double(groups.count)
+                        let throttle = ProgressThrottle()
+                        let context = JobContext(parameters: parameters) { p in
+                            let value = (Double(index) + min(max(p, 0), 1)) / total
+                            // Un rafraîchissement par demi-pourcent au plus : une extraction de 100 000 fichiers ne sature pas l'interface.
+                            guard throttle.shouldReport(value) else { return }
+                            Task { @MainActor in job.progress = value }
+                        }
+                        let work = Task.detached(priority: .userInitiated) {
+                            try await tool.run(group, context)
+                        }
+                        // L'annulation du travail se propage à la tâche détachée (et aux outils externes qu'elle a lancés).
+                        let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+                        try Task.checkCancellation()
+                        outputs += result
+                        job.progress = Double(index + 1) / total
                     }
-                    job.state = .running
-                    let total = Double(groups.count)
-                    let context = JobContext(parameters: parameters) { p in
-                        Task { @MainActor in job.progress = (Double(index) + min(max(p, 0), 1)) / total }
-                    }
-                    let result = try await Task.detached(priority: .userInitiated) {
-                        try await tool.run(group, context)
-                    }.value
-                    try Task.checkCancellation()
-                    outputs += result
-                    job.progress = Double(index + 1) / total
                 }
                 job.state = .succeeded(outputs)
                 finished(job)
@@ -120,6 +133,35 @@ final class AppModel {
             }
         }
         return job
+    }
+
+    /// Plusieurs fichiers traités en même temps, résultats remis dans l'ordre des fichiers.
+    /// Vidéo, audio et IA utilisent déjà les encodeurs matériels ou le Neural Engine : deux à la fois suffisent.
+    private func runInParallel(_ tool: Tool, groups: [[URL]], job: Job) async throws -> [URL] {
+        job.state = .running
+        let heavy: Set<ToolCategory> = [.video, .audio, .intelligence]
+        let width = heavy.contains(tool.category) ? 2 : max(2, min(8, ProcessInfo.processInfo.activeProcessorCount))
+        let tracker = ParallelProgress(count: groups.count)
+        var results = [[URL]](repeating: [], count: groups.count)
+        try await withThrowingTaskGroup(of: (Int, [URL]).self) { taskGroup in
+            var next = 0
+            func launch(_ index: Int) {
+                let context = JobContext(parameters: ToolParameters()) { p in
+                    guard let value = tracker.update(index, p) else { return }
+                    Task { @MainActor in job.progress = value }
+                }
+                taskGroup.addTask(priority: .userInitiated) { (index, try await tool.run(groups[index], context)) }
+            }
+            while next < min(width, groups.count) { launch(next); next += 1 }
+            while let (index, urls) = try await taskGroup.next() {
+                results[index] = urls
+                if let value = tracker.update(index, 1) { job.progress = value }
+                if next < groups.count { launch(next); next += 1 }
+            }
+        }
+        try Task.checkCancellation()
+        job.progress = 1
+        return results.flatMap { $0 }
     }
 
     private func finished(_ job: Job) {
@@ -170,4 +212,34 @@ enum Preferences {
     static let playSound = "playSound"
     static let revealWhenDone = "revealWhenDone"
     static let closePanelWhenDone = "closePanelWhenDone"
+}
+
+/// Ne laisse passer une valeur de progression que si elle a avancé d'au moins 0,5 %.
+final class ProgressThrottle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = -1.0
+
+    func shouldReport(_ value: Double) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard value >= 1 || value - last >= 0.005 else { return false }
+        last = value
+        return true
+    }
+}
+
+/// Progression d'un lot traité en parallèle : moyenne des fichiers, rafraîchie par demi-pourcent.
+final class ParallelProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Double]
+    private let throttle = ProgressThrottle()
+
+    init(count: Int) { values = Array(repeating: 0, count: count) }
+
+    func update(_ index: Int, _ value: Double) -> Double? {
+        lock.lock()
+        values[index] = min(max(value, 0), 1)
+        let average = values.reduce(0, +) / Double(values.count)
+        lock.unlock()
+        return throttle.shouldReport(average) ? average : nil
+    }
 }

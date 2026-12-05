@@ -186,6 +186,16 @@ FR = {
 'Soundtrack as MP3': 'Piste sonore en MP3',
 'WebP encoding failed.': "Échec de l'encodage WebP.",
 "Words: %d": "Mots : %d", "Writing %@ is not supported.": "Le format %@ n'est pas pris en charge en écriture.", "XML or binary": "XML ou binaire", "XML plist": "Plist XML",
+"Could not read this archive (%@).": "Impossible de lire cette archive (%@).",
+"Search or type “pdf to png”": "Rechercher ou taper « pdf en png »",
+"Check for Updates…": "Rechercher des mises à jour…", "ConvertDock is up to date": "ConvertDock est à jour",
+"Version %@ is the latest.": "La version %@ est la plus récente.", "ConvertDock %@ is available": "ConvertDock %@ est disponible",
+"You have version %@. The app will restart after the update.": "Vous avez la version %@. L'app redémarrera après la mise à jour.",
+"Install": "Installer", "Later": "Plus tard", "Update failed": "Échec de la mise à jour",
+"ConvertDock cannot replace itself in “%@”.": "ConvertDock ne peut pas se remplacer dans « %@ ».",
+"The downloaded update is not valid.": "La mise à jour téléchargée n'est pas valide.",
+"Not enough disk space: %@ needed, %@ available.": "Espace disque insuffisant : %@ nécessaires, %@ disponibles.",
+"Merge into one folder": "Fusionner en un seul dossier", "Same structure, contents combined": "Même structure, contenus réunis",
 "16 thumbnails on one image → JPEG": "16 miniatures sur une image → JPEG",
 "“3 / 12” at the bottom of each page": "« 3 / 12 » en bas de chaque page",
 "8 dominant colors → SVG + hex codes": "8 couleurs dominantes → SVG + codes hex",
@@ -229,6 +239,7 @@ FR = {
 "TSV → CSV": "TSV → CSV", "unlocked": "déverrouillé", "Unlocked copy, with the right password": "Copie déverrouillée, avec le bon mot de passe",
 "Upside-down mirror": "Miroir haut-bas", "Watermark": "Filigrane", "watermarked": "filigrane", "Wrong password.": "Mot de passe incorrect.",
 "XML → JSON": "XML → JSON", "Your text in the bottom-right corner": "Votre texte dans le coin inférieur droit",
+"All pages": "Toutes les pages", "Crop": "Rogner", "Crop PDF": "Rogner le PDF", "Crop “%@”": "Rogner « %@ »", "cropped": "rogné", "Drag to draw the area to keep.": "Tracez la zone à conserver.", "Keep only the selected area": "Conserver uniquement la zone choisie", "Next page": "Page suivante", "No area selected.": "Aucune zone sélectionnée.", "Previous page": "Page précédente",
 }
 
 # Motifs répétitifs.

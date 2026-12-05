@@ -12,6 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launched = true
         // Indexation Spotlight des outils, après l'affichage pour ne pas retarder le lancement.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { SpotlightIndex.refreshIfNeeded() }
+        // Vérification silencieuse des mises à jour, seulement pour une app publiée par la CI (numéro de build fourni) :
+        // une build locale (CFBundleVersion « 1 ») ne doit pas être « mise à jour » vers une release plus ancienne.
+        if Bundle.main.bundleURL.pathExtension == "app",
+           Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String != "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Updater.check(userInitiated: false) }
+        }
         if pendingFiles.isEmpty {
             MainWindowController.shared.show()
         } else {
@@ -50,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    @objc func checkForUpdates(_ sender: Any?) { Updater.check(userInitiated: true) }
 
     // MARK: Service Finder « Convertir avec ConvertDock »
 

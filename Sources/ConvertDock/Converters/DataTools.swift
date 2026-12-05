@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
@@ -152,9 +153,10 @@ enum DataTools {
             Tool(id: "data.checksum", title: "Compute SHA-256 checksum", subtitle: "Verify integrity", symbol: "checkmark.shield",
                  category: .data, inputs: [.data], keywords: ["hash", "sha256", "checksum", "empreinte", "md5", "intégrité"]) { inputs, ctx in
                 try inputs.map { url in
-                    let result = try Shell.run("/usr/bin/shasum", ["-a", "256", url.path])
+                    // Même format que « shasum -a 256 » (empreinte, deux espaces, chemin), calculé nativement.
+                    let hash = try digest(url, SHA256(), progress: ctx.progress)
                     let out = ctx.output(for: url, ext: "sha256")
-                    try result.write(to: out, atomically: true, encoding: .utf8)
+                    try "\(hash)  \(url.path)\n".write(to: out, atomically: true, encoding: .utf8)
                     return out
                 }
             },
@@ -162,7 +164,8 @@ enum DataTools {
                  symbol: "checkmark.shield", category: .data, inputs: [.data], keywords: ["hash", "md5", "checksum", "empreinte", "intégrité"]) { inputs, ctx in
                 try inputs.map { url in
                     let out = ctx.output(for: url, ext: "md5")
-                    try Shell.run("/sbin/md5", ["-r", url.path]).write(to: out, atomically: true, encoding: .utf8)
+                    // Même format que « md5 -r » (empreinte, espace, chemin).
+                    try "\(try digest(url, Insecure.MD5(), progress: ctx.progress)) \(url.path)\n".write(to: out, atomically: true, encoding: .utf8)
                     return out
                 }
             },
@@ -242,6 +245,21 @@ enum DataTools {
         ]
     }
 
+    /// Empreinte d'un fichier lu par blocs de 4 Mo (mémoire constante, progression réelle).
+    private static func digest<H: HashFunction>(_ url: URL, _ hasher: H, progress: (Double) -> Void) throws -> String {
+        var hasher = hasher
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let total = Double((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        var read = 0.0
+        while let chunk = try handle.read(upToCount: 4 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+            read += Double(chunk.count)
+            if total > 0 { progress(read / total) }
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     private static func plistFormat(id: String, title: String, subtitle: String, format: PropertyListSerialization.PropertyListFormat, suffix: String) -> Tool {
         Tool(id: id, title: title, subtitle: subtitle, symbol: "list.bullet.rectangle", category: .data, inputs: [.propertyList],
              keywords: ["plist", "binaire", "binary", "xml", "apple", "préférences"]) { inputs, ctx in
@@ -312,25 +330,108 @@ enum CSV {
 }
 
 enum Shell {
+    /// Lance un outil en ligne de commande.
+    /// - `allowedStatus` : codes de sortie acceptés (7-Zip renvoie 1 pour un simple avertissement).
+    /// - `onOutput` : chaque fragment de sortie (stdout et stderr, découpé aux retours à la ligne et retours arrière), en direct.
+    /// - `input` + `inputProgress` : fichier envoyé sur l'entrée standard, avec la part déjà lue (progression d'une extraction).
     @discardableResult
-    static func run(_ executable: String, _ arguments: [String], in directory: URL? = nil) throws -> String {
+    static func run(_ executable: String, _ arguments: [String], in directory: URL? = nil, allowedStatus: Set<Int32> = [0],
+                    input: URL? = nil, inputProgress: (@Sendable (Double) -> Void)? = nil,
+                    onOutput: (@Sendable (String) -> Void)? = nil) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.currentDirectoryURL = directory
+        process.qualityOfService = .userInitiated
         // Pas d'entrée : un outil qui demanderait une saisie (mot de passe…) échoue au lieu de bloquer.
         process.standardInput = FileHandle.nullDevice
+        // Écrire dans un tube dont l'outil s'est arrêté doit renvoyer une erreur, pas tuer l'app (SIGPIPE).
+        _ = ignoreBrokenPipe
+        let inputPipe = input.map { _ in Pipe() }
+        if let inputPipe { process.standardInput = inputPipe }
         let pipe = Pipe(), errors = Pipe()
         process.standardOutput = pipe
         process.standardError = errors
+        // Sortie suivie en direct : seule la fin est gardée (pour le message d'erreur), pas des centaines de Mo de journal.
+        let output = Collector(onOutput, limit: onOutput == nil ? nil : 64_000), errorOutput = Collector(onOutput, limit: 64_000)
+        pipe.fileHandleForReading.readabilityHandler = { output.append($0.availableData) }
+        errors.fileHandleForReading.readabilityHandler = { errorOutput.append($0.availableData) }
         try process.run()
-        let output = pipe.fileHandleForReading.readDataToEndOfFile()
-        let errorOutput = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw ToolError.failed(String(decoding: errorOutput, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        if let input, let inputPipe {
+            let writer = inputPipe.fileHandleForWriting
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer { try? writer.close() }
+                guard let reader = try? FileHandle(forReadingFrom: input) else { return }
+                let total = Double((try? input.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                var sent = 0.0
+                while let chunk = try? reader.read(upToCount: 4 << 20), !chunk.isEmpty {
+                    guard (try? writer.write(contentsOf: chunk)) != nil else { return }
+                    sent += Double(chunk.count)
+                    if total > 0 { inputProgress?(sent / total) }
+                }
+            }
         }
-        return String(decoding: output, as: UTF8.self)
+        // Attente interruptible : annuler la tâche arrête l'outil (une extraction de 30 Go ne continue pas en fond).
+        while process.isRunning {
+            if Task.isCancelled { process.terminate() }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        process.waitUntilExit()
+        if Task.isCancelled { throw CancellationError() }
+        pipe.fileHandleForReading.readabilityHandler = nil
+        errors.fileHandleForReading.readabilityHandler = nil
+        output.append(pipe.fileHandleForReading.readDataToEndOfFile())
+        errorOutput.append(errors.fileHandleForReading.readDataToEndOfFile())
+        guard allowedStatus.contains(process.terminationStatus) else {
+            var message = errorOutput.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // 7-Zip n'écrit que « ERRORS: » sur stderr ; le détail est dans la sortie standard.
+            if message.count < 40 {
+                let tail = output.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty && !$0.hasSuffix("%") }.suffix(4)
+                message = ([message] + tail).filter { !$0.isEmpty }.joined(separator: "\n")
+            }
+            throw ToolError.failed(message)
+        }
+        return output.text
+    }
+
+    private static let ignoreBrokenPipe: Void = { signal(SIGPIPE, SIG_IGN) }()
+
+    /// Accumule la sortie d'un processus et la transmet par fragments.
+    private final class Collector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        private let handler: (@Sendable (String) -> Void)?
+        private let limit: Int?
+
+        init(_ handler: (@Sendable (String) -> Void)?, limit: Int? = nil) {
+            self.handler = handler
+            self.limit = limit
+        }
+
+        func append(_ chunk: Data) {
+            guard !chunk.isEmpty else { return }
+            lock.lock()
+            data.append(chunk)
+            if let limit, data.count > limit * 2 { data.removeFirst(data.count - limit) }
+            lock.unlock()
+            guard let handler else { return }
+            for part in String(decoding: chunk, as: UTF8.self).split(whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\u{8}" }) {
+                handler(String(part))
+            }
+        }
+
+        var text: String {
+            lock.lock(); defer { lock.unlock() }
+            return String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    /// Dernier pourcentage « 42% » d'un fragment de sortie, entre 0 et 1.
+    static func percent(in text: String) -> Double? {
+        guard let match = text.range(of: "[0-9]+(\\.[0-9]+)?(?=%)", options: .regularExpression, range: nil, locale: nil)
+            ?? text.range(of: "(?<=PERCENT:)[0-9.]+", options: .regularExpression) else { return nil }
+        return Double(text[match]).map { min(1, max(0, $0 / 100)) }
     }
 }
 

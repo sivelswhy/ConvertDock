@@ -1,1 +1,11 @@
 /* English is the development language: keys are used as-is. */
+"All pages" = "All pages";
+"Crop" = "Crop";
+"Crop PDF" = "Crop PDF";
+"Crop “%@”" = "Crop “%@”";
+"cropped" = "cropped";
+"Drag to draw the area to keep." = "Drag to draw the area to keep.";
+"Keep only the selected area" = "Keep only the selected area";
+"Next page" = "Next page";
+"No area selected." = "No area selected.";
+"Previous page" = "Previous page";

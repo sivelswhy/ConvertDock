@@ -145,11 +145,11 @@ enum VideoEditTools {
                     let generator = AVAssetImageGenerator(asset: asset)
                     generator.appliesPreferredTrackTransform = true
                     generator.maximumSize = CGSize(width: 480, height: 480)
+                    let times = (0..<16).map { CMTime(seconds: duration * (Double($0) + 0.5) / 16, preferredTimescale: 600) }
                     var frames: [CGImage] = []
-                    for i in 0..<16 {
-                        let time = CMTime(seconds: duration * (Double(i) + 0.5) / 16, preferredTimescale: 600)
-                        if let (image, _) = try? await generator.image(at: time) { frames.append(image) }
-                        ctx.progress(Double(i + 1) / 16)
+                    for await result in generator.images(for: times) {
+                        if let image = try? result.image { frames.append(image) }
+                        ctx.progress(Double(frames.count) / 16)
                     }
                     guard let first = frames.first else { throw ToolError.failed(L("Could not read the video frames.")) }
                     let gap = 8, cw = first.width, ch = first.height
@@ -220,19 +220,41 @@ enum VideoEditTools {
 
         let folder = try PDFTools.makeFolder(for: url, name: L("frames"))
         let context = ImageIOHelpers.ciContext
+        // Décodage à la suite, encodage JPEG en parallèle sur tous les cœurs (au plus 2 images en attente par cœur).
+        let writers = DispatchGroup()
+        let slots = DispatchSemaphore(value: ProcessInfo.processInfo.activeProcessorCount * 2)
+        let failure = FailureBox()
         var index = 0
         while let sample = output.copyNextSampleBuffer() {
             try Task.checkCancellation()
+            if let error = failure.error { throw error }
             guard let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
             let image = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
             let shifted = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
             if let cg = context.createCGImage(shifted, from: shifted.extent) {
                 index += 1
-                try ImageIOHelpers.write(cg, to: folder.appendingPathComponent(String(format: "frame-%05d.jpg", index)), type: .jpeg, quality: 0.9)
+                let file = folder.appendingPathComponent(String(format: "frame-%05d.jpg", index))
+                slots.wait()
+                DispatchQueue.global(qos: .userInitiated).async(group: writers) {
+                    defer { slots.signal() }
+                    do { try ImageIOHelpers.write(cg, to: file, type: .jpeg, quality: 0.9) } catch { failure.error = error }
+                }
             }
             if duration > 0 { progress(min(1, CMSampleBufferGetPresentationTimeStamp(sample).seconds / duration)) }
         }
+        writers.wait()
+        if let error = failure.error { throw error }
         if reader.status == .failed { throw reader.error ?? ToolError.unreadable(url) }
         return folder
+    }
+}
+
+/// Première erreur survenue dans une tâche parallèle.
+final class FailureBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Error?
+    var error: Error? {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); if stored == nil { stored = newValue }; lock.unlock() }
     }
 }

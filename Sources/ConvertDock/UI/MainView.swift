@@ -23,7 +23,7 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
-            AmbientBackground()
+            WindowVibrancy().ignoresSafeArea()
 
             VStack(spacing: 16) {
                 topBar
@@ -34,8 +34,8 @@ struct MainView: View {
                 }
                 toolGrid
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 14)
+            .padding(.horizontal, 24)
+            .padding(.top, 16)
 
             VStack {
                 Spacer()
@@ -64,7 +64,7 @@ struct MainView: View {
     private var topBar: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                GlassSearchField(text: $model.searchQuery, placeholder: L("Search: pdf to png, wav to m4a, remove background, svg…"), height: 40, focus: $searchFocused)
+                GlassSearchField(text: $model.searchQuery, placeholder: L("Search or type “pdf to png”"), height: 40, focus: $searchFocused)
                 Button(action: openFiles) {
                     Label(L("Open"), systemImage: "plus")
                         .frame(height: 26)
@@ -84,25 +84,23 @@ struct MainView: View {
         if model.files.isEmpty {
             HStack(spacing: 16) {
                 Image(systemName: "arrow.down.doc")
-                    .font(.system(size: 26, weight: .light))
+                    .font(.system(size: 24, weight: .light))
                     .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(L("Drop files here"))
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .medium))
                     Text(L("or directly on the ConvertDock icon in the Dock or on the Desktop"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
-            .padding(18)
+            .padding(16)
             .frame(maxWidth: .infinity)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .background(Color.primary.opacity(0.03), in: .rect(cornerRadius: 16, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
-                    .foregroundStyle(.secondary.opacity(0.5))
-                    .padding(5)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
             )
         } else {
             HStack(spacing: 10) {
@@ -115,14 +113,14 @@ struct MainView: View {
                     .padding(4)
                 }
                 Text(L("%d actions", results.count))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize()
                 Button(L("Clear")) { withAnimation(.smooth) { model.files.removeAll() } }
                     .buttonStyle(.glass)
             }
             .padding(8)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
         }
     }
 
@@ -138,16 +136,16 @@ struct MainView: View {
                 )
                 .padding(.top, 80)
             }
-            LazyVStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 24) {
                 ForEach(ToolCategory.allCases) { category in
                     let tools = results.filter { $0.category == category }
                     if !tools.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Label(category.displayName, systemImage: category.symbol)
-                                .font(.system(size: 13, weight: .semibold))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(category.displayName)
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .padding(.leading, 4)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
                                 ForEach(tools) { tool in
                                     ToolCard(tool: tool, ready: !model.files.isEmpty) { activate(tool) }
                                 }
@@ -174,7 +172,7 @@ struct MainView: View {
         VStack(spacing: 0) {
             HStack {
                 Label(L("Activity"), systemImage: "clock.arrow.circlepath")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
                 Spacer()
                 Button(L("Clear")) { withAnimation { model.clearFinishedJobs() } }
                     .buttonStyle(.plain)
@@ -184,12 +182,12 @@ struct MainView: View {
                     withAnimation(.smooth) { showActivity.toggle() }
                 } label: {
                     Image(systemName: showActivity ? "chevron.down" : "chevron.up")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11, weight: .medium))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
 
             if showActivity {
                 ScrollView {
@@ -204,22 +202,22 @@ struct MainView: View {
             }
         }
         .frame(maxWidth: 620)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private var dropOverlay: some View {
-        RoundedRectangle(cornerRadius: 26, style: .continuous)
-            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [10, 8]))
-            .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 26))
+        RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+            .background(Color.accentColor.opacity(0.06), in: .rect(cornerRadius: 24))
             .overlay {
-                Label(L("Drop to convert"), systemImage: "arrow.down.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 14)
-                    .glassEffect(.regular.tint(.accentColor.opacity(0.4)), in: .capsule)
+                Label(L("Drop to convert"), systemImage: "arrow.down.circle")
+                    .font(.system(size: 17, weight: .medium))
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
+                    .glassEffect(.regular, in: .capsule)
             }
-            .padding(10)
+            .padding(12)
             .allowsHitTesting(false)
             .transition(.opacity)
     }
@@ -261,26 +259,30 @@ private struct ToolCard: View {
                 ToolIcon(tool: tool, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tool.displayTitle)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: .medium))
                         .lineLimit(1)
                     Text(tool.displaySubtitle)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: ready ? "play.fill" : "plus")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(tool.category.tint)
-                    .opacity(hovering ? 1 : 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(12)
+            .overlay(alignment: .trailing) {
+                Image(systemName: ready ? "play.fill" : "plus")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .padding(8)
+                    .glassEffect(.regular, in: .circle)
+                    .padding(.trailing, 12)
+                    .opacity(hovering ? 1 : 0)
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect(cornerRadius: 18))
+            .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)
-        .glassEffect(hovering ? .regular.tint(tool.category.tint.opacity(0.15)).interactive() : .regular.interactive(),
-                     in: .rect(cornerRadius: 18))
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
         .scaleEffect(hovering ? 1.015 : 1)
         .animation(.snappy(duration: 0.18), value: hovering)
         .onHover { hovering = $0 }
@@ -301,7 +303,7 @@ private struct FileChip: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(url.formattedSize)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: 160, alignment: .leading)
@@ -310,33 +312,24 @@ private struct FileChip: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 6)
+        .padding(.leading, 8)
         .padding(.trailing, 8)
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 
-/// Fond doux et coloré pour que le verre ait quelque chose à réfracter.
-struct AmbientBackground: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate / 8
-            Canvas { ctx, size in
-                let blobs: [(Color, Double, Double)] = [(.blue, 0, 0.9), (.purple, 2.1, 0.75), (.pink, 4.2, 0.6), (.teal, 1.3, 0.7)]
-                for (color, phase, scale) in blobs {
-                    let x = size.width * (0.5 + 0.38 * cos(t + phase))
-                    let y = size.height * (0.5 + 0.36 * sin(t * 0.8 + phase * 1.3))
-                    let r = max(size.width, size.height) * 0.42 * scale
-                    ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                             with: .radialGradient(Gradient(colors: [color.opacity(0.32), color.opacity(0)]),
-                                                   center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r))
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
+/// Fond translucide de macOS : le fond d'écran transparaît, flouté, derrière la fenêtre (comme le Finder).
+struct WindowVibrancy: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .underWindowBackground
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
     }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 /// Récupère les URL de fichiers d'un glisser-déposer.

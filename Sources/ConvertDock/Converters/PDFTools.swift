@@ -30,11 +30,12 @@ enum PDFTools {
                  symbol: "doc.on.doc", category: .pdf, inputs: [.pdf],
                  keywords: ["fusionner", "merge", "combiner", "assembler", "joindre"], combinesInputs: true, minimumInputs: 2) { inputs, ctx in
                 let merged = PDFDocument()
-                for url in inputs {
+                for (index, url) in inputs.enumerated() {
                     let document = try open(url)
                     for i in 0..<document.pageCount {
                         if let page = document.page(at: i) { merged.insert(page, at: merged.pageCount) }
                     }
+                    ctx.progress(Double(index + 1) / Double(inputs.count))
                 }
                 let out = ctx.output(for: inputs[0], ext: "pdf", suffix: L("merged"))
                 guard merged.write(to: out) else { throw ToolError.failed(L("Failed to write the PDF.")) }
@@ -93,6 +94,21 @@ enum PDFTools {
                     return out
                 }
             },
+            Tool(id: "pdf.crop", title: "Crop PDF", subtitle: "Keep only the selected area", symbol: "crop",
+                 category: .pdf, inputs: [.pdf], keywords: ["rogner", "recadrer", "crop", "découper", "marges", "scan"],
+                 configure: { url in await CropEditor.present(url) }) { inputs, ctx in
+                try inputs.map { url in
+                    let document = try open(url)
+                    guard let area = ctx.parameters.cropRect else { throw ToolError.failed(L("No area selected.")) }
+                    for i in 0..<document.pageCount where ctx.parameters.cropPage == nil || ctx.parameters.cropPage == i {
+                        guard let page = document.page(at: i) else { continue }
+                        page.setBounds(cropBounds(area, in: page.bounds(for: .cropBox), rotation: page.rotation), for: .cropBox)
+                    }
+                    let out = ctx.output(for: url, ext: "pdf", suffix: L("cropped"))
+                    guard document.write(to: out) else { throw ToolError.failed(L("Failed to write the PDF.")) }
+                    return out
+                }
+            },
             Tool(id: "pdf.to.docx", title: "Convert to Word (DOCX)", subtitle: "Editable text, for Word and Pages", symbol: "doc.text",
                  category: .pdf, inputs: [.pdf], keywords: ["word", "docx", "office", "éditable", "modifier", "pages"]) { inputs, ctx in
                 var outputs: [URL] = []
@@ -142,7 +158,7 @@ enum PDFTools {
                  keywords: ["numéros", "numéroter", "pagination", "page numbers", "bas de page"]) { inputs, ctx in
                 try inputs.map { url in
                     let out = ctx.output(for: url, ext: "pdf", suffix: L("numbered"))
-                    try stamp(url, to: out) { rect, index, count in
+                    try stamp(url, to: out, progress: ctx.progress) { rect, index, count in
                         let text = NSAttributedString(string: "\(index + 1) / \(count)", attributes: [
                             .font: NSFont.systemFont(ofSize: 10), .foregroundColor: NSColor.darkGray,
                         ])
@@ -158,7 +174,7 @@ enum PDFTools {
                 let label = ctx.parameters.text ?? L("CONFIDENTIAL")
                 return try inputs.map { url in
                     let out = ctx.output(for: url, ext: "pdf", suffix: L("watermarked"))
-                    try stamp(url, to: out) { rect, _, _ in
+                    try stamp(url, to: out, progress: ctx.progress) { rect, _, _ in
                         let size = min(rect.width, rect.height) / CGFloat(max(4, label.count)) * 1.6
                         let text = NSAttributedString(string: label, attributes: [
                             .font: NSFont.boldSystemFont(ofSize: size), .foregroundColor: NSColor.red.withAlphaComponent(0.22),
@@ -191,6 +207,19 @@ enum PDFTools {
         ]
     }
 
+    /// Convertit une zone choisie sur la page affichée (fractions, origine en haut à gauche)
+    /// en rectangle PDF, dont l'origine est en bas à gauche et qui ignore la rotation de la page.
+    static func cropBounds(_ area: CGRect, in box: CGRect, rotation: Int) -> CGRect {
+        let r: CGRect = switch ((rotation % 360) + 360) % 360 {
+        case 90: CGRect(x: area.minY, y: 1 - area.maxX, width: area.height, height: area.width)
+        case 180: CGRect(x: 1 - area.maxX, y: 1 - area.maxY, width: area.width, height: area.height)
+        case 270: CGRect(x: 1 - area.maxY, y: area.minX, width: area.height, height: area.width)
+        default: area
+        }
+        return CGRect(x: box.minX + r.minX * box.width, y: box.maxY - r.maxY * box.height,
+                      width: r.width * box.width, height: r.height * box.height)
+    }
+
     /// Texte mis en forme de toutes les pages, séparées par un saut de page.
     static func attributedText(_ document: PDFDocument) -> NSAttributedString {
         let text = NSMutableAttributedString()
@@ -203,7 +232,7 @@ enum PDFTools {
 
     /// Redessine chaque page puis dessine par-dessus (`draw` reçoit le rectangle de la page dans un contexte AppKit).
     /// shortcut: les liens et champs de formulaire ne sont pas recopiés ; passer par des PDFAnnotation si besoin.
-    static func stamp(_ url: URL, to out: URL, draw: (CGRect, Int, Int) -> Void) throws {
+    static func stamp(_ url: URL, to out: URL, progress: (Double) -> Void = { _ in }, draw: (CGRect, Int, Int) -> Void) throws {
         let document = try open(url)
         guard let pdf = CGContext(out as CFURL, mediaBox: nil, nil) else { throw ToolError.failed(L("Failed to create the PDF.")) }
         for i in 0..<document.pageCount {
@@ -218,6 +247,7 @@ enum PDFTools {
             draw(box, i, document.pageCount)
             NSGraphicsContext.restoreGraphicsState()
             pdf.endPage()
+            progress(Double(i + 1) / Double(document.pageCount))
         }
         pdf.closePDF()
     }
@@ -231,13 +261,23 @@ enum PDFTools {
                 let document = try open(url)
                 let single = document.pageCount == 1
                 let folder = single ? nil : try makeFolder(for: url, name: name)
-                for i in 0..<document.pageCount {
-                    guard let page = document.page(at: i), let image = render(page, scale: 2.5) else { continue }
-                    let out = folder?.appendingPathComponent("page-\(i + 1).\(ext)") ?? ctx.output(for: url, ext: ext)
-                    try ImageIOHelpers.write(image, to: out, type: type, quality: 0.9)
-                    if single { outputs.append(out) }
-                    ctx.progress(Double(i + 1) / Double(document.pageCount))
+                let singleOut = single ? ctx.output(for: url, ext: ext) : nil
+                let count = document.pageCount
+                // Pages rendues en parallèle ; PDFKit n'étant pas sûr entre threads, chaque cœur ouvre son propre document.
+                let workers = max(1, min(count, ProcessInfo.processInfo.activeProcessorCount))
+                let failure = FailureBox()
+                let done = ParallelProgress(count: count)
+                DispatchQueue.concurrentPerform(iterations: workers) { worker in
+                    guard let copy = PDFDocument(url: url) else { failure.error = ToolError.unreadable(url); return }
+                    for i in stride(from: worker, to: count, by: workers) where failure.error == nil {
+                        guard let page = copy.page(at: i), let image = render(page, scale: 2.5) else { continue }
+                        let out = singleOut ?? folder!.appendingPathComponent("page-\(i + 1).\(ext)")
+                        do { try ImageIOHelpers.write(image, to: out, type: type, quality: 0.9) } catch { failure.error = error }
+                        if let value = done.update(i, 1) { ctx.progress(value) }
+                    }
                 }
+                if let error = failure.error { throw error }
+                if let singleOut { outputs.append(singleOut) }
                 if let folder { outputs.append(folder) }
             }
             return outputs
@@ -257,7 +297,7 @@ enum PDFTools {
     }
 
     static func render(_ page: PDFPage, scale: CGFloat) -> CGImage? {
-        let bounds = page.bounds(for: .mediaBox)
+        let bounds = page.bounds(for: .cropBox)
         let rotated = page.rotation % 180 != 0
         let size = rotated ? CGSize(width: bounds.height, height: bounds.width) : bounds.size
         let w = Int(size.width * scale), h = Int(size.height * scale)
@@ -265,7 +305,7 @@ enum PDFTools {
         ctx.setFillColor(.white)
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         ctx.scaleBy(x: scale, y: scale)
-        page.draw(with: .mediaBox, to: ctx)
+        page.draw(with: .cropBox, to: ctx)
         return ctx.makeImage()
     }
 }

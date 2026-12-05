@@ -20,7 +20,7 @@ enum ToolCategory: String, CaseIterable, Identifiable, Sendable {
 
     var symbol: String {
         switch self {
-        case .intelligence: "sparkles"
+        case .intelligence: "cpu"
         case .image: "photo"
         case .video: "film"
         case .audio: "waveform"
@@ -54,6 +54,10 @@ struct ToolParameters: Sendable {
     var trimEnd: Double?
     /// Texte saisi par l'utilisateur (mot de passe, filigrane…).
     var text: String?
+    /// Zone à conserver, en fractions de la page affichée (origine en haut à gauche).
+    var cropRect: CGRect?
+    /// Seule page à rogner ; `nil` = toutes.
+    var cropPage: Int?
 }
 
 /// Contexte passé à un outil pendant son exécution.

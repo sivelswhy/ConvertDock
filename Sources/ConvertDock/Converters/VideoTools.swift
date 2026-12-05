@@ -97,7 +97,8 @@ enum VideoTools {
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
             throw ToolError.unsupported(L("This export preset is not available for this file."))
         }
-        session.shouldOptimizeForNetworkUse = true
+        // Pas de seconde passe « optimisée réseau » (réécriture complète du fichier) : même qualité, export plus court.
+        session.shouldOptimizeForNetworkUse = false
         if let timeRange { session.timeRange = timeRange }
         if type == .m4a, (try? await asset.loadTracks(withMediaType: .audio).isEmpty) != false {
             throw ToolError.unsupported(L("This file has no audio track."))
@@ -129,11 +130,14 @@ enum VideoTools {
 
         let fps = 10.0
         let total = max(1, Int(duration * fps))
+        // Demande groupée : AVFoundation décode les images à la suite au lieu de repartir de zéro pour chacune.
+        let times = (0..<total).map { CMTime(seconds: Double($0) / fps, preferredTimescale: 600) }
         var frames: [CGImage] = []
-        for i in 0..<total {
-            let time = CMTime(seconds: Double(i) / fps, preferredTimescale: 600)
-            if let (image, _) = try? await generator.image(at: time) { frames.append(image) }
-            progress(Double(i + 1) / Double(total))
+        var done = 0
+        for await result in generator.images(for: times) {
+            if let image = try? result.image { frames.append(image) }
+            done += 1
+            progress(Double(done) / Double(total))
         }
         guard !frames.isEmpty else { throw ToolError.failed(L("Could not read the video frames.")) }
         try ImageIOHelpers.writeMulti(frames, to: out, type: .gif, frameDelay: 1 / fps)

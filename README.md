@@ -146,6 +146,7 @@ Installation : `git clone https://github.com/sivelswhy/ConvertDock.git && cd Con
 |---|---|---|
 | [libwebp](https://chromium.googlesource.com/webm/libwebp) via [libwebp-Xcode](https://github.com/SDWebImage/libwebp-Xcode) | WebP encoding | BSD 3-Clause |
 | [LAME 3.100](https://lame.sourceforge.io) (vendored in `Sources/CLame`) | MP3 encoding | LGPL 2.0 — see `Sources/CLame/COPYING` |
+| [7-Zip](https://www.7-zip.org) (official `7zz` binary, downloaded by `Scripts/build-app.sh`) | RAR and 7z extraction | LGPL 2.1 + unRAR restriction — see `7-Zip License.txt` in the app |
 
 LAME's full source is included in this repository, so you can modify and rebuild it as the LGPL allows.
 

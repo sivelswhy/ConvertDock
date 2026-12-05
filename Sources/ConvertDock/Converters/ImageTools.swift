@@ -56,7 +56,7 @@ enum ImageTools {
                 keywords: ["convertir", "format", target.ext] + target.keywords
             ) { inputs, ctx in
                 try inputs.map { url in
-                    var image = try ImageIOHelpers.load(url)
+                    var image = try ImageIOHelpers.load(url, maxPixelSize: target.maxSide)
                     if let maxSide = target.maxSide {
                         image = ImageIOHelpers.resize(image, maxSide: maxSide, square: target.type == .ico)
                     }
@@ -78,7 +78,7 @@ enum ImageTools {
             keywords: ["icns", "icône", "app", "iconset"]
         ) { inputs, ctx in
             try inputs.map { url in
-                let image = try ImageIOHelpers.load(url)
+                let image = try ImageIOHelpers.load(url, maxPixelSize: 1024)
                 let sizes = [16, 32, 64, 128, 256, 512, 1024]
                 let frames = sizes.map { ImageIOHelpers.resize(image, maxSide: $0, square: true) }
                 let out = ctx.output(for: url, ext: "icns")
@@ -191,13 +191,14 @@ enum ImageTools {
 
     private static func transform(
         id: String, title: String, subtitle: String, symbol: String, keywords: [String],
-        suffix: String, forceType: (UTType, String)? = nil, quality: Double? = nil,
+        suffix: String, forceType: (UTType, String)? = nil, quality: Double? = nil, maxPixelSize: Int? = nil,
         _ apply: @escaping @Sendable (CGImage) throws -> CGImage
     ) -> Tool {
         Tool(id: id, title: title, subtitle: subtitle, symbol: symbol, category: .image,
              inputs: [.image], keywords: keywords) { inputs, ctx in
             try inputs.map { url in
-                let image = try apply(try ImageIOHelpers.load(url))
+                // Réduction : ImageIO décode directement à la taille voulue (bien plus rapide qu'un décodage complet).
+                let image = try apply(try ImageIOHelpers.load(url, maxPixelSize: maxPixelSize))
                 let (type, ext) = forceType ?? ImageIOHelpers.sameFormat(for: url)
                 let out = ctx.output(for: url, ext: ext, suffix: suffix)
                 try ImageIOHelpers.write(image, to: out, type: type, quality: quality ?? 0.92)
@@ -213,13 +214,13 @@ enum ImageTools {
                       suffix: "50%") { ImageIOHelpers.scaled($0, by: 0.5) },
             transform(id: "image.resize.1920", title: "Resize to 1920 px", subtitle: "Longest side",
                       symbol: "aspectratio", keywords: ["redimensionner", "resize", "full hd", "1080p"],
-                      suffix: "1920") { ImageIOHelpers.resize($0, maxSide: 1920) },
+                      suffix: "1920", maxPixelSize: 1920) { ImageIOHelpers.resize($0, maxSide: 1920) },
             transform(id: "image.resize.1080", title: "Resize to 1080 px", subtitle: "Great for social media",
                       symbol: "aspectratio", keywords: ["redimensionner", "resize", "instagram"],
-                      suffix: "1080") { ImageIOHelpers.resize($0, maxSide: 1080) },
+                      suffix: "1080", maxPixelSize: 1080) { ImageIOHelpers.resize($0, maxSide: 1080) },
             transform(id: "image.thumb", title: "512 px thumbnail", subtitle: "Small PNG thumbnail",
                       symbol: "photo.badge.checkmark", keywords: ["miniature", "thumbnail", "vignette"],
-                      suffix: L("thumbnail"), forceType: (.png, "png")) { ImageIOHelpers.resize($0, maxSide: 512) },
+                      suffix: L("thumbnail"), forceType: (.png, "png"), maxPixelSize: 512) { ImageIOHelpers.resize($0, maxSide: 512) },
             transform(id: "image.compress", title: "Compress", subtitle: "60% quality JPEG, smaller file",
                       symbol: "arrow.down.circle", keywords: ["compresser", "compress", "optimiser", "poids", "léger"],
                       suffix: L("compressed"), forceType: (.jpeg, "jpg"), quality: 0.6) { $0 },
@@ -444,7 +445,7 @@ enum ImageTools {
 
     /// Pack favicon complet pour un site web, avec le code HTML à coller.
     static func makeFavicons(from url: URL) throws -> URL {
-        let image = try ImageIOHelpers.load(url)
+        let image = try ImageIOHelpers.load(url, maxPixelSize: 1024)
         let folder = try PDFTools.makeFolder(for: url, name: "favicon")
         let pngs: [(String, Int)] = [
             ("favicon-16x16.png", 16), ("favicon-32x32.png", 32), ("favicon-48x48.png", 48),
