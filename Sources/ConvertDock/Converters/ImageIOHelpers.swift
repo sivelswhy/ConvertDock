@@ -36,7 +36,7 @@ enum ImageIOHelpers {
         return CGImageSourceGetCount(source)
     }
 
-    static func write(_ image: CGImage, to url: URL, type: UTType, quality: Double? = nil) throws {
+    static func write(_ image: CGImage, to url: URL, type: UTType, quality: Double? = nil, dpi: Double? = nil) throws {
         // ImageIO ne sait pas écrire le WebP : on passe par libwebp.
         if type == .webP {
             try WebPEncoder.write(image, to: url, quality: quality ?? 0.82)
@@ -49,6 +49,10 @@ enum ImageIOHelpers {
         }
         var props: [CFString: Any] = [:]
         if let quality { props[kCGImageDestinationLossyCompressionQuality] = quality }
+        if let dpi {
+            props[kCGImagePropertyDPIWidth] = dpi
+            props[kCGImagePropertyDPIHeight] = dpi
+        }
         CGImageDestinationAddImage(dest, finalImage, props as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw ToolError.failed(L("Failed to write %@.", url.lastPathComponent)) }
     }

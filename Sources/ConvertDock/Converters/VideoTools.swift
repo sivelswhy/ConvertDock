@@ -93,6 +93,7 @@ enum VideoTools {
     }
 
     static func exportAsset(_ asset: AVAsset, preset: String, to out: URL, type: AVFileType, timeRange: CMTimeRange? = nil,
+                            videoComposition: AVVideoComposition? = nil,
                             progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let session = AVAssetExportSession(asset: asset, presetName: preset) else {
             throw ToolError.unsupported(L("This export preset is not available for this file."))
@@ -100,6 +101,7 @@ enum VideoTools {
         // Pas de seconde passe « optimisée réseau » (réécriture complète du fichier) : même qualité, export plus court.
         session.shouldOptimizeForNetworkUse = false
         if let timeRange { session.timeRange = timeRange }
+        if let videoComposition { session.videoComposition = videoComposition }
         if type == .m4a, (try? await asset.loadTracks(withMediaType: .audio).isEmpty) != false {
             throw ToolError.unsupported(L("This file has no audio track."))
         }
@@ -117,18 +119,18 @@ enum VideoTools {
         }
     }
 
-    static func makeGIF(_ url: URL, to out: URL, progress: @Sendable (Double) -> Void) async throws {
+    static func makeGIF(_ url: URL, to out: URL, fps: Double = 10, maxSide: CGFloat = 480, maxSeconds: Double = 20,
+                        progress: @Sendable (Double) -> Void) async throws {
         let asset = AVURLAsset(url: url)
-        let duration = min(try await asset.load(.duration).seconds, 20)
+        let duration = min(try await asset.load(.duration).seconds, maxSeconds)
         guard duration > 0 else { throw ToolError.failed(L("Empty video.")) }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 480)
+        generator.maximumSize = CGSize(width: maxSide, height: maxSide)
         let tolerance = CMTime(value: 1, timescale: 20)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
-        let fps = 10.0
         let total = max(1, Int(duration * fps))
         // Demande groupée : AVFoundation décode les images à la suite au lieu de repartir de zéro pour chacune.
         let times = (0..<total).map { CMTime(seconds: Double($0) / fps, preferredTimescale: 600) }

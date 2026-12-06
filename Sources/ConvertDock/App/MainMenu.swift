@@ -27,6 +27,8 @@ enum MainMenu {
 
         let file = NSMenu(title: L("File"))
         file.addItem(withTitle: L("Open…"), action: #selector(AppDelegate.openDocument(_:)), keyEquivalent: "o")
+        let paste = file.addItem(withTitle: L("Paste from Clipboard"), action: #selector(AppDelegate.pasteFromClipboard(_:)), keyEquivalent: "v")
+        paste.keyEquivalentModifierMask = [.command, .shift]
         file.addItem(withTitle: L("Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         add(file, title: L("File"), to: main)
 

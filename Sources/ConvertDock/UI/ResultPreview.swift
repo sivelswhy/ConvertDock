@@ -1,3 +1,5 @@
+import AVKit
+import PDFKit
 import SwiftUI
 
 /// Aperçu d'un résultat image, avec comparaison avant / après par curseur quand le cadrage est identique.
@@ -10,6 +12,17 @@ struct ResultPreview: View {
     private var loadKey: String { "\(job.outputs.first?.path ?? "")#\(job.revision)" }
 
     var body: some View {
+        if let url = job.outputs.first, url.contentType?.conforms(to: .pdf) == true {
+            PDFPreview(url: url)
+        } else if let url = job.outputs.first,
+                  url.contentType?.conforms(to: .movie) == true || url.contentType?.conforms(to: .audio) == true {
+            AVPreview(url: url)
+        } else {
+            imageBody
+        }
+    }
+
+    private var imageBody: some View {
         GeometryReader { geo in
             if let after {
                 let fit = fitted(after.size, in: geo.size)
@@ -85,6 +98,37 @@ struct ResultPreview: View {
         let scale = min(box.width / size.width, box.height / size.height)
         let w = size.width * scale, h = size.height * scale
         return CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)
+    }
+}
+
+private struct PDFPreview: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.document = PDFDocument(url: url)
+        return view
+    }
+
+    func updateNSView(_ nsView: PDFView, context: Context) {}
+}
+
+private struct AVPreview: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.player = AVPlayer(url: url)
+        view.player?.play()
+        return view
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {}
+
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: ()) {
+        nsView.player?.pause()
     }
 }
 

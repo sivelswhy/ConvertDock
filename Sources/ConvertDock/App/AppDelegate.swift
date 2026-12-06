@@ -72,6 +72,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showMainWindow(_ sender: Any?) { MainWindowController.shared.show() }
     @objc func showSettings(_ sender: Any?) { SettingsWindowController.shared.show() }
 
+    /// Image, texte ou fichiers du presse-papiers, déposés dans la fenêtre principale.
+    @objc func pasteFromClipboard(_ sender: Any?) {
+        let pasteboard = NSPasteboard.general
+        var urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if urls.isEmpty, let image = NSImage(pasteboard: pasteboard),
+           let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Clipboard.png")
+            try? png.write(to: url)
+            urls = [url]
+        } else if urls.isEmpty, let text = pasteboard.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Clipboard.txt")
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+            urls = [url]
+        }
+        guard !urls.isEmpty else {
+            NSSound(named: "Basso")?.play()
+            return
+        }
+        MainWindowController.shared.show()
+        AppModel.shared.files = urls
+    }
+
     @objc func openDocument(_ sender: Any?) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true

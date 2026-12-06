@@ -6,6 +6,7 @@ struct MainView: View {
     @ViewState private var category: ToolCategory?
     @ViewState private var dropTargeted = false
     @ViewState private var showActivity = true
+    @ViewState private var favoritesOnly = false
     @FocusState private var searchFocused: Bool
 
     private var available: [Tool] { ToolRegistry.compatible(with: model.files) }
@@ -19,7 +20,11 @@ struct MainView: View {
         SmartSearch.search(available.filter { category == nil || $0.category == category }, query: model.searchQuery)
     }
 
-    private var results: [Tool] { search.tools }
+    private var results: [Tool] {
+        let _ = FavoritesStore.shared.ids
+        let tools = search.tools
+        return favoritesOnly ? tools.filter { FavoritesStore.shared.contains($0.id) } : tools
+    }
 
     var body: some View {
         ZStack {
@@ -65,6 +70,14 @@ struct MainView: View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 GlassSearchField(text: $model.searchQuery, placeholder: L("Search or type “pdf to png”"), height: 40, focus: $searchFocused)
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { favoritesOnly.toggle() }
+                } label: {
+                    Image(systemName: favoritesOnly ? "star.fill" : "star")
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.glass)
+                .help(L("Favorites"))
                 Button(action: openFiles) {
                     Label(L("Open"), systemImage: "plus")
                         .frame(height: 26)
@@ -137,20 +150,16 @@ struct MainView: View {
                 .padding(.top, 80)
             }
             LazyVStack(alignment: .leading, spacing: 24) {
+                if model.searchQuery.isEmpty, !favoritesOnly {
+                    let recent = model.recentIDs.compactMap { id in results.first { $0.id == id } }
+                    if !recent.isEmpty {
+                        toolSection(L("Recent"), tools: recent)
+                    }
+                }
                 ForEach(ToolCategory.allCases) { category in
                     let tools = results.filter { $0.category == category }
                     if !tools.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(category.displayName)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, 4)
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
-                                ForEach(tools) { tool in
-                                    ToolCard(tool: tool, ready: !model.files.isEmpty) { activate(tool) }
-                                }
-                            }
-                        }
+                        toolSection(category.displayName, tools: tools)
                     }
                 }
             }
@@ -222,6 +231,20 @@ struct MainView: View {
             .transition(.opacity)
     }
 
+    private func toolSection(_ title: String, tools: [Tool]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
+                ForEach(tools) { tool in
+                    ToolCard(tool: tool, ready: !model.files.isEmpty) { activate(tool) }
+                }
+            }
+        }
+    }
+
     // MARK: Actions
 
     private func add(_ urls: [URL]) {
@@ -286,6 +309,11 @@ private struct ToolCard: View {
         .scaleEffect(hovering ? 1.015 : 1)
         .animation(.snappy(duration: 0.18), value: hovering)
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button(FavoritesStore.shared.contains(tool.id) ? L("Remove from Favorites") : L("Add to Favorites")) {
+                FavoritesStore.shared.toggle(tool.id)
+            }
+        }
         .help(ready ? L("Run on the selected files") : L("Choose a file, then run"))
     }
 }

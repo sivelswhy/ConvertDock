@@ -223,5 +223,13 @@ enum SmartSearch {
         "audio.to.mp3.320": ["mp3"], "image.to.webp.lossless": ["webp"], "audio.trim": ["m4a", "mp3", "wav", "aiff", "flac"],
         "audio.ringtone": ["m4r"], "audio.to.opus": ["opus", "caf"], "audio.to.aac256": ["m4a"], "audio.to.aac96": ["m4a"],
         "3d.to.usdc": ["usd", "usdc"],
+        "data.base64.decode": ["bin"], "pdf.pages": ["pdf"], "pdf.blank": ["pdf"], "pdf.gray": ["pdf"], "pdf.a4": ["pdf"],
+        "pdf.sign": ["pdf"], "pdf.images": ["jpg", "png"], "doc.images": ["png", "jpg"],
+        "image.contact": ["jpg"], "image.border": ["png"], "image.dpi": ["jpg"], "image.enhance": [], "image.deskew": ["png"],
+        "image.live": ["jpg", "mov"], "image.depth": ["png"], "ai.classify": ["txt"], "ai.translate": ["txt"],
+        "audio.wave": ["png"], "audio.fade": ["m4a"], "audio.silence": ["m4a"], "audio.voice": ["m4a"],
+        "data.info": ["txt"], "video.burn": ["mp4"], "video.letterbox": ["mp4"], "video.square": ["mp4"],
+        "video.gif.15": ["gif"], "video.gif.tiny": ["gif"], "image.gif.fast": ["gif"],
+        "archive.images.jpg": ["jpg"], "data.numbers.csv": ["csv"], "3d.gltf.obj": ["obj"],
     ]
 }

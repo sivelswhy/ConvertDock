@@ -43,7 +43,8 @@ final class Job: Identifiable {
 
     /// Un seul fichier image en sortie : on peut l'afficher en grand.
     var showsImagePreview: Bool {
-        outputs.count == 1 && outputs[0].contentType?.conforms(to: .image) == true
+        guard outputs.count == 1, let type = outputs[0].contentType else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .pdf) || type.conforms(to: .movie) || type.conforms(to: .audio)
     }
 
     func cancel() {
@@ -64,6 +65,8 @@ final class AppModel {
     var preview: Job?
     /// Recherche de la fenêtre principale (aussi remplie depuis Spotlight).
     var searchQuery = ""
+    /// Derniers outils réussis, du plus récent au plus ancien.
+    var recentIDs: [String] = UserDefaults.standard.stringArray(forKey: "recentTools") ?? []
 
     /// Demande des fichiers compatibles avec l'outil, puis le lance (résultat affiché dans la fenêtre principale).
     func chooseFilesAndRun(_ tool: Tool) {
@@ -172,6 +175,10 @@ final class AppModel {
         if defaults.bool(forKey: Preferences.revealWhenDone) {
             NSWorkspace.shared.activateFileViewerSelecting(job.outputs)
         }
+        var ids = recentIDs.filter { $0 != job.tool.id }
+        ids.insert(job.tool.id, at: 0)
+        recentIDs = Array(ids.prefix(6))
+        defaults.set(recentIDs, forKey: "recentTools")
     }
 
     /// Rouvre le détourage dans l'éditeur manuel, pré-rempli avec le résultat, et remplace le fichier produit.
@@ -205,6 +212,26 @@ final class AppModel {
 
     func clearFinishedJobs() {
         jobs.removeAll { !$0.isActive }
+    }
+}
+
+/// Outils épinglés, partagés par la fenêtre principale.
+@MainActor
+@Observable
+final class FavoritesStore {
+    static let shared = FavoritesStore()
+    private let key = "favoriteTools"
+    var ids: Set<String>
+
+    private init() {
+        ids = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+    }
+
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+
+    func toggle(_ id: String) {
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        UserDefaults.standard.set(Array(ids), forKey: key)
     }
 }
 

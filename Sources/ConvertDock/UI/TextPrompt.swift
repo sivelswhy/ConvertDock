@@ -28,4 +28,16 @@ enum TextPrompt {
     static func watermark(_ url: URL) async -> ToolParameters? {
         ask(L("Watermark"), message: L("Text to write on “%@”.", url.lastPathComponent))
     }
+
+    static func pages(_ url: URL) async -> ToolParameters? {
+        ask(L("Pages"), message: L("Pages to keep in “%@” (example: 2-5 or 1,3,7).", url.lastPathComponent))
+    }
+
+    static func language(_ url: URL) async -> ToolParameters? {
+        ask(L("Translate"), message: L("Target language for “%@” (en, fr, es, de, it, pt, ja, zh).", url.lastPathComponent))
+    }
+
+    static func signature(_ url: URL) async -> ToolParameters? {
+        ask(L("Signature"), message: L("Name to sign “%@”.", url.lastPathComponent))
+    }
 }
